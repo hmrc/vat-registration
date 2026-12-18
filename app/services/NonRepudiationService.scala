@@ -70,7 +70,9 @@ class NonRepudiationService @Inject() (
     }
     digitalAttachmentIds <-
       if (digitalAttachments) {
-        upscanMongoRepository.getAllUpscanDetails(registrationId).map(_.map(_.reference))
+        upscanMongoRepository.getAllUpscanDetails(registrationId).map(_.collect {
+          case UpscanDetails(_, reference, _, Some(_), Ready, Some(_), _) => reference
+        })
       } else {
         Future.successful(Nil)
       }
