@@ -20,6 +20,7 @@ import fixtures.VatRegistrationFixture
 import helpers.VatRegSpec
 import mocks.MockUpscanMongoRepository
 import mocks.monitoring.MockAuditService
+import models.api.{Failed, Ready}
 import models.nonrepudiation.NonRepudiationAuditing.{NonRepudiationSubmissionFailureAudit, NonRepudiationSubmissionSuccessAudit}
 import models.nonrepudiation.{NonRepudiationMetadata, NonRepudiationSubmissionAccepted, NonRepudiationSubmissionFailed}
 import org.mockito.ArgumentMatchers
@@ -115,6 +116,46 @@ class NonRepudiationServiceSpec
       eventually {
         verifyAudit(NonRepudiationSubmissionSuccessAudit(testRegistrationId, testSubmissionId))
       }
+    }
+    "send only the references of completed uploads as attachment ids" in {
+      val testRegistrationId = "testRegistrationId"
+
+      val completed         = testUpscanDetails.copy(reference = "completedReference", fileStatus = Ready)
+      val unused            = testEmptyUpscanDetails.copy(reference = "unusedReference")
+      val failed            = testEmptyUpscanDetails.copy(reference = "failedReference", fileStatus = Failed)
+      val readyWithoutAFile = testEmptyUpscanDetails.copy(reference = "readyWithoutAFileReference", fileStatus = Ready)
+
+      mockGetAllUpscanDetails(testRegistrationId)(Future.successful(Seq(unused, completed, failed, readyWithoutAFile)))
+      when(
+        mockAuthConnector.authorise(
+          ArgumentMatchers.eq(EmptyPredicate),
+          ArgumentMatchers.eq(NonRepudiationService.nonRepudiationIdentityRetrievals)
+        )(ArgumentMatchers.eq(hc), ArgumentMatchers.eq(executionContext))
+      ).thenReturn(Future.successful(testAuthRetrievals))
+      when(
+        mockNonRepudiationConnector.submitNonRepudiation(
+          ArgumentMatchers.any[String],
+          ArgumentMatchers.any[NonRepudiationMetadata],
+          ArgumentMatchers.any[Seq[String]]
+        )(ArgumentMatchers.eq(hc), ArgumentMatchers.eq(request))
+      ).thenReturn(Future.successful(NonRepudiationSubmissionAccepted("testSubmissionId")))
+
+      await(
+        TestService.submitNonRepudiation(
+          testRegistrationId,
+          "testPayloadString",
+          testDateTime,
+          testFormBundleId,
+          testUserHeaders,
+          digitalAttachments = true
+        )
+      )
+
+      verify(mockNonRepudiationConnector).submitNonRepudiation(
+        ArgumentMatchers.any[String],
+        ArgumentMatchers.any[NonRepudiationMetadata],
+        ArgumentMatchers.eq(Seq("completedReference"))
+      )(ArgumentMatchers.eq(hc), ArgumentMatchers.eq(request))
     }
     "audit when the non repudiation call fails" in {
       val testPayloadString  = "testPayloadString"

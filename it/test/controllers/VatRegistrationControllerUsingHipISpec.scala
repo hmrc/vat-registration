@@ -16,7 +16,7 @@
 
 package controllers
 
-import com.github.tomakehurst.wiremock.client.WireMock.{postRequestedFor, urlMatching, verify}
+import com.github.tomakehurst.wiremock.client.WireMock.{equalToJson, postRequestedFor, urlMatching, verify}
 import connectors.stubs.NonRepudiationStub.stubNonRepudiationSubmission
 import connectors.stubs.SdesNotifyStub.stubSdesNotification
 import featureswitch.core.config.{FeatureSwitching, HipSubmission, StubSubmission}
@@ -592,11 +592,13 @@ class VatRegistrationControllerUsingHipISpec extends IntegrationStubbing with Fe
       }
 
       "the user is registering with a digital attachments" should {
-        "return OK if the submission is successful and call SDES notify" in new Setup {
+        "return OK, call SDES notify and send NRS only the completed uploads" in new Setup {
           given
             .user.isAuthorised
             .upscanDetailsRepo.insertIntoDb(testUpscanDetails(testReference), upscanMongoRepository.collection.insertOne)
             .upscanDetailsRepo.insertIntoDb(testUpscanDetails(testReference2), upscanMongoRepository.collection.insertOne)
+            .upscanDetailsRepo.insertIntoDb(unusedUpscanDetails, upscanMongoRepository.collection.insertOne)
+            .upscanDetailsRepo.insertIntoDb(failedUpscanDetails, upscanMongoRepository.collection.insertOne)
 
           insertIntoDb(testMinimalVatSchemeWithVerifiedSoleTrader.copy(
             attachments = Some(Attachments(method = Some(Attached))),
@@ -633,6 +635,7 @@ class VatRegistrationControllerUsingHipISpec extends IntegrationStubbing with Fe
             }
             requestsHappened mustBe true
           }
+          verify(1, postRequestedFor(urlMatching("/submission")).withRequestBody(equalToJson(attachmentNrsRequestJson.toString())))
         }
       }
 
