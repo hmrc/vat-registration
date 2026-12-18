@@ -17,6 +17,7 @@
 package services
 
 import connectors.NonRepudiationConnector
+import models.api.{Ready, UpscanDetails}
 import models.nonrepudiation.NonRepudiationAuditing.{NonRepudiationSubmissionFailureAudit, NonRepudiationSubmissionSuccessAudit}
 import models.nonrepudiation.{IdentityData, NonRepudiationMetadata, NonRepudiationSubmissionAccepted, NonRepudiationSubmissionFailed}
 import play.api.mvc.Request
@@ -70,7 +71,9 @@ class NonRepudiationService @Inject() (
     }
     digitalAttachmentIds <-
       if (digitalAttachments) {
-        upscanMongoRepository.getAllUpscanDetails(registrationId).map(_.map(_.reference))
+        upscanMongoRepository.getAllUpscanDetails(registrationId).map(_.collect {
+          case UpscanDetails(_, reference, _, Some(_), Ready, Some(_), _) => reference
+        })
       } else {
         Future.successful(Nil)
       }

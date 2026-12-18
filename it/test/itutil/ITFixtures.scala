@@ -1210,4 +1210,10 @@ trait ITFixtures {
     )),
     None
   )
+
+  val unusedUpscanDetails: UpscanDetails =
+    testUpscanDetails("unusedReference").copy(downloadUrl = None, fileStatus = InProgress, uploadDetails = None)
+
+  val failedUpscanDetails: UpscanDetails =
+    testUpscanDetails("failedReference").copy(downloadUrl = None, fileStatus = Failed, uploadDetails = None)
 }
